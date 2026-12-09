@@ -27,7 +27,7 @@ export default async function Footer() {
   const featuredCities = getFeaturedCities(12);
 
   return (
-    <footer className="mt-24 border-t border-[var(--border-strong)] bg-[color:var(--section-alt)]">
+    <footer className="site-footer mt-24 border-t border-[var(--border-strong)] bg-[color:var(--section-alt)]">
       <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1.2fr_0.9fr_0.9fr_1fr]">
           <div className="theme-card rounded-[2rem] p-7">

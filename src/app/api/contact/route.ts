@@ -180,6 +180,36 @@ function buildLeadEmailHtml(d: Record<string, string>) {
   </div>`;
 }
 
+function buildPartnerEmailHtml(d: Record<string, string>) {
+  const rows: [string, string][] = [
+    ['Name', d.fullName],
+    ['Email', d.email],
+    ['Company website', d.website],
+    ['Resells UCaaS today', d.resellsUcaas],
+    ['Seats across base', d.seats],
+    ['Peak active calls last month', d.peakCalls],
+  ];
+  const body = rows
+    .map(([label, value], i) => {
+      const border = i ? 'border-top:1px solid #e2e8f0;' : '';
+      return `<tr><td style="padding:10px 14px;color:#475569;font-size:14px;font-weight:600;width:220px;${border}">${label}</td><td style="padding:10px 14px;color:#0f172a;font-size:14px;${border}">${formatEmailValue(value)}</td></tr>`;
+    })
+    .join('');
+  return `
+  <div style="font-family:Arial,Helvetica,sans-serif;background:#f8fafc;padding:32px 16px;color:#0f172a">
+    <div style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #dbe4ee">
+      <div style="background:#0157a3;padding:24px 28px">
+        <h2 style="margin:0;color:#ffffff;font-size:20px;line-height:1.3">New Partner Application</h2>
+        <p style="margin:6px 0 0;color:#dbeafe;font-size:14px;line-height:1.5">Submitted via ucaas.uponai.com</p>
+      </div>
+      <table style="width:100%;border-collapse:collapse;background:#ffffff">${body}</table>
+      <div style="padding:20px 24px 24px;background:#ffffff">
+        <a href="mailto:${escapeHtml(d.email)}" style="display:inline-block;background:#0157a3;color:#ffffff;padding:10px 20px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600">Reply</a>
+      </div>
+    </div>
+  </div>`;
+}
+
 function buildDownloadEmailHtml(d: Record<string, string>) {
   return `
   <div style="font-family:Arial,Helvetica,sans-serif;background:#f8fafc;padding:32px 16px;color:#0f172a">
@@ -349,6 +379,56 @@ export async function POST(req: Request) {
 
       if (!ghlResult.ok) {
         console.warn('Lead saved without GHL sync:', ghlResult.error);
+      }
+
+      return NextResponse.json({ success: true });
+    }
+
+    if (formType === 'partner') {
+      // UCaaS white-label partner application (ucaas.uponai.com).
+      const d = {
+        fullName: String(body.fullName ?? '').trim(),
+        firstName: String(body.firstName ?? '').trim(),
+        lastName: String(body.lastName ?? '').trim(),
+        email: String(body.email ?? '').trim(),
+        website: String(body.website ?? '').trim(),
+        seats: String(body.seats ?? '').trim(),
+        peakCalls: String(body.peakCalls ?? '').trim(),
+        resellsUcaas: body.resellsUcaas === 'yes' ? 'Yes' : body.resellsUcaas === 'no' ? 'No' : '',
+      };
+
+      if (!d.firstName || !d.email || !d.website || !d.peakCalls) {
+        return NextResponse.json({ error: 'Website, name, email and peak calls are required.' }, { status: 400 });
+      }
+
+      const ghlResult = await pushToGHL(
+        {
+          firstName: d.firstName,
+          lastName: d.lastName,
+          email: d.email,
+          website: d.website,
+          source: 'UponAI UCaaS Partner Application',
+          tags: ['ucaas-partner-application', 'website-lead'],
+        },
+        [
+          { key: 'seats_needed', field_value: d.seats },
+          { key: 'peak_active_calls', field_value: d.peakCalls },
+          { key: 'resells_ucaas', field_value: d.resellsUcaas },
+        ],
+      );
+
+      const emailResult = await sendNotification(
+        `🤝 New UCaaS Partner Application: ${d.fullName || d.firstName}`,
+        buildPartnerEmailHtml(d),
+        d.email,
+      );
+
+      if (!emailResult.ok) {
+        return NextResponse.json({ error: `Application received, but email alert failed: ${emailResult.error}` }, { status: 502 });
+      }
+
+      if (!ghlResult.ok) {
+        console.warn('Partner application saved without GHL sync:', ghlResult.error);
       }
 
       return NextResponse.json({ success: true });
